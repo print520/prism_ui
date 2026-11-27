@@ -67,13 +67,11 @@ Widget _sidebar({
 
 Finder get _sidebarFinder => find.byType(NavigationSidebar);
 
-Finder _indicator(WidgetTester tester) {
+Finder _selectedPill(WidgetTester tester) {
   final primary = Theme.of(tester.element(_sidebarFinder)).colorScheme.primary;
   return find.byWidgetPredicate(
     (widget) =>
-        widget is DecoratedBox &&
-        widget.decoration is ShapeDecoration &&
-        (widget.decoration as ShapeDecoration).color == primary,
+        widget is PressRegion && widget.fill == primary.withValues(alpha: 0.12),
   );
 }
 
@@ -103,14 +101,16 @@ Finder _rowTooltip(String message) => find.byWidgetPredicate(
 );
 
 void main() {
-  testWidgets('the selected row carries a centered indicator', (tester) async {
+  testWidgets('the selected row carries a pill centered on its content', (
+    tester,
+  ) async {
     await tester.pumpWidget(_sidebar(selectedIndex: 1));
 
-    final indicator = tester.getRect(_indicator(tester));
-    expect(indicator.width, 3);
-    expect(indicator.height, 16);
+    final pill = tester.getRect(_selectedPill(tester));
+    expect(pill.width, 212);
+    expect(pill.height, 40);
     expect(
-      indicator.center.dy,
+      pill.center.dy,
       moreOrLessEquals(tester.getCenter(_glyph(Glyphs.search)).dy),
     );
     expect(tester.getSize(_sidebarFinder).width, 220);
@@ -121,21 +121,18 @@ void main() {
     );
   });
 
-  testWidgets('the indicator stretches toward the new row and settles on it', (
+  testWidgets('the pill follows selection without tinting another row', (
     tester,
   ) async {
     await tester.pumpWidget(_sidebar());
-    final start = tester.getRect(_indicator(tester));
+    final start = tester.getRect(_selectedPill(tester));
 
     await tester.pumpWidget(_sidebar(selectedIndex: 2));
-    await tester.pump(const Duration(milliseconds: 160));
-    final middle = tester.getRect(_indicator(tester));
-    expect(middle.top, greaterThanOrEqualTo(start.top));
-    expect(middle.height, greaterThan(16));
-
     await tester.pumpAndSettle();
-    final end = tester.getRect(_indicator(tester));
-    expect(end.height, 16);
+    expect(_selectedPill(tester), findsOneWidget);
+    final end = tester.getRect(_selectedPill(tester));
+    expect(end.size, start.size);
+    expect(end.top, greaterThan(start.top));
     expect(
       end.center.dy,
       moreOrLessEquals(tester.getCenter(_glyph(Glyphs.sort)).dy),
@@ -297,10 +294,8 @@ void main() {
       final colorScheme = Theme.of(tester.element(_sidebarFinder)).colorScheme;
       final pane = tester.widget<Surface>(_paneFinder);
       expect(pane.color, colorScheme.chromeSurface);
-      expect(
-        (pane.shape! as BorderDirectional).end,
-        Divider.createBorderSide(tester.element(_sidebarFinder)),
-      );
+      expect(pane.shape, isNull);
+      expect(pane.shadowColor, colorScheme.shadow);
 
       await tester.tap(find.byTooltip('Collapse'));
       await tester.pumpAndSettle();
