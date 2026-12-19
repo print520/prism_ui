@@ -39,6 +39,8 @@ class SidebarDestination {
 /// [windowControls] is the area native window buttons cover at the top start
 /// corner; the pane keeps it clear and never gets narrower than it.
 class NavigationSidebar extends StatefulWidget {
+  static const stackedWidth = 80.0;
+
   const NavigationSidebar({
     super.key,
     required this.destinations,
@@ -46,11 +48,13 @@ class NavigationSidebar extends StatefulWidget {
     required this.expanded,
     required this.onSelected,
     this.onToggle,
+    this.stacked = false,
     this.windowControls = Size.zero,
   });
 
   final List<SidebarDestination> destinations;
   final int selectedIndex;
+  final bool stacked;
   final bool expanded;
   final ValueChanged<int> onSelected;
   final VoidCallback? onToggle;
@@ -129,6 +133,7 @@ class _NavigationSidebarState extends State<NavigationSidebar>
             child: _SidebarPane(
               progress: progress,
               windowControls: widget.windowControls,
+              stacked: widget.stacked,
               expanded: true,
               destinations: widget.destinations,
               selectedIndex: widget.selectedIndex,
@@ -149,6 +154,7 @@ class _NavigationSidebarState extends State<NavigationSidebar>
           builder: (context, progress, _) => _SidebarPane(
             progress: progress,
             windowControls: widget.windowControls,
+            stacked: widget.stacked,
             expanded: widget.expanded,
             destinations: widget.destinations,
             selectedIndex: widget.selectedIndex,
@@ -250,6 +256,7 @@ class _SidebarColors {
 
 class _SidebarPane extends StatelessWidget {
   const _SidebarPane({
+    this.stacked = false,
     required this.progress,
     required this.windowControls,
     required this.expanded,
@@ -261,6 +268,7 @@ class _SidebarPane extends StatelessWidget {
 
   final double progress;
   final Size windowControls;
+  final bool stacked;
   final bool expanded;
   final List<SidebarDestination> destinations;
   final int selectedIndex;
@@ -270,20 +278,32 @@ class _SidebarPane extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = _SidebarColors(context.colorScheme);
-    final fontSize = AppTextStyle.subheadline.size;
+    final typography = stacked
+        ? AppTextStyle.caption1
+        : AppTextStyle.subheadline;
+    final fontSize = typography.size;
+    final expandedWidth = stacked
+        ? NavigationSidebar.stackedWidth
+        : _expandedWidth;
     final labelOpacity = ((progress - 0.4) / 0.6).clamp(0.0, 1.0);
     final compactWidth = math.max(_compactWidth, windowControls.width);
-    final sideInset = math.min(_maxSideInset, (compactWidth - _itemSize) / 2);
-    final itemWidth = compactWidth - sideInset * 2;
+    final compactInset = math.min(
+      _maxSideInset,
+      (compactWidth - _itemSize) / 2,
+    );
+    final sideInset = stacked
+        ? lerpDouble(compactInset, 10, progress)!
+        : compactInset;
+    final itemWidth = compactWidth - compactInset * 2;
     final iconInset = (itemWidth - _iconSize) / 2;
     final itemHeight =
         _itemSize + MediaQuery.textScalerOf(context).scale(fontSize) - fontSize;
-    final rowWidth = _expandedWidth - sideInset * 2;
-    final labelStyle = AppTextStyle.subheadline
-        .of(context)
-        .copyWith(color: colors.label);
+    final rowWidth = expandedWidth - (stacked ? 20 : sideInset * 2);
+    final labelStyle = typography.of(context).copyWith(color: colors.label);
     final selectedLabelStyle = labelStyle.copyWith(color: colors.selectedLabel);
-    final labelWidth = rowWidth - iconInset - _iconSize - _labelGap * 2;
+    final labelWidth = stacked
+        ? rowWidth - 8
+        : rowWidth - iconInset - _iconSize - _labelGap * 2;
     String rowTooltip(String label) =>
         expanded &&
             progress == 1 &&
@@ -291,13 +311,15 @@ class _SidebarPane extends StatelessWidget {
         ? ''
         : label;
     return SizedBox(
-      width: lerpDouble(compactWidth, _expandedWidth, progress),
+      width: lerpDouble(compactWidth, expandedWidth, progress),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           SizedBox(height: windowControls.height + _verticalInset),
           Align(
-            alignment: AlignmentDirectional.centerStart,
+            alignment: stacked
+                ? Alignment.center
+                : AlignmentDirectional.centerStart,
             child: _SidebarButton(
               colors: colors,
               height: itemHeight,
@@ -317,31 +339,35 @@ class _SidebarPane extends StatelessWidget {
           Expanded(
             child: ScrollConfiguration(
               behavior: const HiddenBarScrollBehavior(),
-              child: SingleChildScrollView(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    for (final (index, destination) in destinations.indexed)
-                      _SidebarButton(
-                        key: ValueKey(destination.label),
-                        colors: colors,
-                        height: itemHeight,
-                        sideInset: sideInset,
-                        selected: index == selectedIndex,
-                        tooltip: rowTooltip(destination.label),
-                        onTap: () => onSelected(index),
-                        child: _DestinationRow(
-                          destination: destination,
+              child: Align(
+                alignment: stacked ? Alignment.center : Alignment.topCenter,
+                child: SingleChildScrollView(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      for (final (index, destination) in destinations.indexed)
+                        _SidebarButton(
+                          key: ValueKey(destination.label),
+                          colors: colors,
+                          height: itemHeight + (stacked ? 16 * progress : 0),
+                          sideInset: sideInset,
                           selected: index == selectedIndex,
-                          width: rowWidth,
-                          iconInset: iconInset,
-                          style: index == selectedIndex
-                              ? selectedLabelStyle
-                              : labelStyle,
-                          labelOpacity: labelOpacity,
+                          tooltip: rowTooltip(destination.label),
+                          onTap: () => onSelected(index),
+                          child: _DestinationRow(
+                            destination: destination,
+                            selected: index == selectedIndex,
+                            stackedProgress: stacked ? progress : null,
+                            width: rowWidth,
+                            iconInset: iconInset,
+                            style: index == selectedIndex
+                                ? selectedLabelStyle
+                                : labelStyle,
+                            labelOpacity: labelOpacity,
+                          ),
                         ),
-                      ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -438,6 +464,7 @@ class _DestinationRow extends StatelessWidget {
     required this.selected,
     required this.width,
     required this.iconInset,
+    required this.stackedProgress,
     required this.style,
     required this.labelOpacity,
   });
@@ -446,11 +473,52 @@ class _DestinationRow extends StatelessWidget {
   final bool selected;
   final double width;
   final double iconInset;
+  final double? stackedProgress;
   final TextStyle? style;
   final double labelOpacity;
 
   @override
   Widget build(BuildContext context) {
+    final icon = AnimatedGlyph(glyph: destination.glyph, filled: selected);
+    final label = Opacity(
+      opacity: labelOpacity,
+      alwaysIncludeSemantics: true,
+      child: Text(
+        destination.label,
+        maxLines: 1,
+        softWrap: false,
+        overflow: TextOverflow.ellipsis,
+        textAlign: stackedProgress == null ? TextAlign.start : TextAlign.center,
+        style: style,
+      ),
+    );
+    final progress = stackedProgress;
+    if (progress != null) {
+      return ClipRect(
+        child: OverflowBox(
+          minWidth: width - 8,
+          maxWidth: width - 8,
+          minHeight: 0,
+          maxHeight: double.infinity,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              icon,
+              ClipRect(
+                child: Align(
+                  heightFactor: progress,
+                  alignment: Alignment.topCenter,
+                  child: Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: label,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
     return ClipRect(
       child: OverflowBox(
         alignment: AlignmentDirectional.centerStart,
@@ -459,21 +527,9 @@ class _DestinationRow extends StatelessWidget {
         child: Row(
           children: [
             SizedBox(width: iconInset),
-            AnimatedGlyph(glyph: destination.glyph, filled: selected),
+            icon,
             const SizedBox(width: _labelGap),
-            Expanded(
-              child: Opacity(
-                opacity: labelOpacity,
-                alwaysIncludeSemantics: true,
-                child: Text(
-                  destination.label,
-                  maxLines: 1,
-                  softWrap: false,
-                  overflow: TextOverflow.ellipsis,
-                  style: style,
-                ),
-              ),
-            ),
+            Expanded(child: label),
             const SizedBox(width: _labelGap),
           ],
         ),
@@ -481,4 +537,3 @@ class _DestinationRow extends StatelessWidget {
     );
   }
 }
-

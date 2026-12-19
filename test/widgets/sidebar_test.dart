@@ -33,6 +33,9 @@ Widget _sidebar({
   List<SidebarDestination> destinations = _destinations,
   int selectedIndex = 0,
   bool expanded = true,
+  bool stacked = false,
+  double height = 400,
+  double scale = 1,
   ValueChanged<int>? onSelected,
   VoidCallback? onToggle,
   Size windowControls = Size.zero,
@@ -43,13 +46,17 @@ Widget _sidebar({
       body: Row(
         children: [
           SizedBox(
-            height: 400,
+            height: height,
             child: Builder(
               builder: (context) => MediaQuery(
-                data: MediaQuery.of(context).copyWith(padding: safePadding),
+                data: MediaQuery.of(context).copyWith(
+                  padding: safePadding,
+                  textScaler: TextScaler.linear(scale),
+                ),
                 child: NavigationSidebar(
                   destinations: destinations,
                   selectedIndex: selectedIndex,
+                  stacked: stacked,
                   expanded: expanded,
                   onSelected: onSelected ?? (_) {},
                   onToggle: onToggle,
@@ -101,6 +108,84 @@ Finder _rowTooltip(String message) => find.byWidgetPredicate(
 );
 
 void main() {
+  testWidgets(
+    'stacked macOS rail clears the traffic lights and fits short labels',
+    (tester) async {
+      await tester.pumpWidget(
+        _sidebar(
+          stacked: true,
+          windowControls: const Size(78, 32),
+          destinations: const [
+            SidebarDestination(glyph: Glyphs.pin, label: '主页'),
+          ],
+        ),
+      );
+      expect(tester.getSize(_sidebarFinder).width, 80);
+      expect(tester.getSize(_selectedPill(tester)), const Size(60, 56));
+      expect(
+        tester.getRect(find.byTooltip('Collapse')).top,
+        greaterThanOrEqualTo(32),
+      );
+      expect(_rowTooltip('主页'), findsNothing);
+      expect(
+        tester.getRect(find.text('主页')).top,
+        greaterThan(tester.getRect(_glyph(Glyphs.pin)).bottom),
+      );
+    },
+  );
+
+  testWidgets('stacked destinations center below the toggle and settle', (
+    tester,
+  ) async {
+    await tester.pumpWidget(_sidebar(stacked: true, selectedIndex: 1));
+    await tester.pumpAndSettle();
+    final pill = tester.getRect(_selectedPill(tester));
+    final icon = tester.getRect(_glyph(Glyphs.search));
+    final text = tester.getRect(find.text('Proxies'));
+    expect(pill.center.dx, tester.getCenter(_sidebarFinder).dx);
+    expect(icon.center.dx, pill.center.dx);
+    expect(text.center.dx, closeTo(icon.center.dx, 1));
+    expect(text.top, greaterThan(icon.bottom));
+    expect(
+      pill.center.dy,
+      closeTo(tester.getCenter(_sidebarFinder).dy + 28, 1),
+    );
+    expect(tester.binding.hasScheduledFrame, isFalse);
+    await tester.pumpWidget(_sidebar(stacked: true, expanded: false));
+    await tester.pump(const Duration(milliseconds: 120));
+    expect(tester.takeException(), isNull);
+    await tester.pumpAndSettle();
+    expect(_labelOpacities(tester, 'Proxies'), [0]);
+    expect(
+      tester.getCenter(_glyph(Glyphs.search)).dx,
+      tester.getCenter(_sidebarFinder).dx,
+    );
+  });
+
+  testWidgets('stacked destinations scroll in short windows at large scale', (
+    tester,
+  ) async {
+    int? selected;
+    await tester.pumpWidget(
+      _sidebar(
+        stacked: true,
+        height: 192,
+        scale: 2,
+        windowControls: const Size(78, 32),
+        onSelected: (value) => selected = value,
+      ),
+    );
+    expect(_rowTooltip('Dashboard'), findsOneWidget);
+    await tester.drag(
+      find.byType(SingleChildScrollView).first,
+      const Offset(0, -300),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(_glyph(Glyphs.sort));
+    expect(selected, 2);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('the selected row carries a pill centered on its content', (
     tester,
   ) async {
