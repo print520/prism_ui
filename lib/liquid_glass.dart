@@ -773,14 +773,21 @@ class LiquidGlass extends StatelessWidget {
   }
 
   /// Stands a button's content on glass, for a button with no fill.
-  static ButtonLayerBuilder buttonBackground(
-    LiquidGlassStyle Function(Set<WidgetState> states) styleOf,
+  /// A pane tinted with what [fillOf] resolves, clear where that is null.
+  static ButtonBackground buttonBackground(
+    ColorScheme colorScheme,
+    Color? Function(Set<WidgetState> states) fillOf,
   ) {
-    return (context, states, child) => LiquidGlass(
-      style: styleOf(states),
-      pressed: states.contains(WidgetState.pressed),
-      child: child,
-    );
+    return ButtonBackground((context, states, child) {
+      final fill = fillOf(states);
+      return LiquidGlass(
+        style: fill == null
+            ? LiquidGlassStyle.regular(colorScheme)
+            : LiquidGlassStyle.tinted(colorScheme, fill),
+        pressed: states.contains(WidgetState.pressed),
+        child: child,
+      );
+    }, fill: WidgetStateProperty.resolveWith(fillOf));
   }
 
   @override
